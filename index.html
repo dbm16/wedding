@@ -173,6 +173,7 @@ button:active{transform:scale(.97)}
   const hhmm = d => d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
   const syncChange = () => {
     clearTimeout(lockTimer);
+    if (status === 'לא אישר') { $('changeBtn').hidden = false; $('changeNote').textContent = 'אם התוכניות משתנות, אפשר לעדכן בכל עת'; return; }
     const left = answeredAt ? answeredAt.getTime() + WINDOW - Date.now() : 0;
     $('changeBtn').hidden = left <= 0;
     $('changeNote').textContent = left > 0 ? 'אפשר לשנות את התשובה עד ' + hhmm(new Date(answeredAt.getTime() + WINDOW)) : (answeredAt ? 'התשובה נשמרה. לשינוי אפשר לפנות אלינו ישירות.' : '');
@@ -243,7 +244,8 @@ button:active{transform:scale(.97)}
       .catch(() => { lockAll(false); $('hello').textContent = 'משהו השתבש, נסו שוב בעוד רגע'; });
     function ok() {
         lockAll(false); $('doneMsg').textContent = doneText(yes, n); show('done');
-        if (!answeredAt) answeredAt = new Date();
+        if (!answeredAt || status === 'לא אישר') answeredAt = new Date();
+        status = yes ? 'אישר' : 'לא אישר';
         syncChange();
         $('thxIcon').textContent = yes ? '🥂' : '🤍';
         $('thxT').textContent = yes ? 'תודה רבה!' : 'תודה שעדכנתם';
@@ -272,7 +274,7 @@ button:active{transform:scale(.97)}
   $('noConfirm').onclick = () => { close(); send(false); };
   $('minus').onclick = () => setN(n - 1);
   $('plus').onclick = () => setN(n + 1);
-  $('changeBtn').onclick = () => { if (answeredAt && Date.now() - answeredAt.getTime() > WINDOW) { syncChange(); return; } show('ask'); };
+  $('changeBtn').onclick = () => { if (status !== 'לא אישר' && answeredAt && Date.now() - answeredAt.getTime() > WINDOW) { syncChange(); return; } show('ask'); };
 }
 </script>
 </body>
