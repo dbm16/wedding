@@ -54,6 +54,7 @@ button:active{transform:scale(.97)}
 #yesBtn:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(0,0,0,.32)}
 #noBtn{width:100%;font-size:18px;color:var(--soft);border-color:var(--rule)}
 .msg{font-size:21px;color:var(--deep)}
+.note{font-size:14px;color:var(--soft);margin:4px 0 0}
 .link{background:none;border:0;min-height:44px;color:var(--soft);text-decoration:underline;font-size:16px;margin-top:6px}
 #done:not([hidden]){animation:pop .5s ease both}
 .pick{margin:4px 0 22px;padding:18px 12px;border:1px solid var(--rule);background:#fff}
@@ -125,7 +126,8 @@ button:active{transform:scale(.97)}
 
   <section id="done" hidden>
     <p class="msg" id="doneMsg"></p>
-    <button class="link" id="changeBtn">שינוי תשובה</button>
+    <button class="link" id="changeBtn" hidden>שינוי תשובה</button>
+    <p class="note" id="changeNote"></p>
   </section>
 
   <section id="bad" hidden>
@@ -165,7 +167,17 @@ button:active{transform:scale(.97)}
 {
   const API = 'https://script.google.com/macros/s/AKfycbw8NZ-9u826uwVRrPcqYENCF82o1yHU2eQDw547sEIrruBrXWfN9TD944iUmZs82XuW5Q/exec';
   const guestId = new URLSearchParams(location.search).get('id') || '';
-  let guestName = '', invited = 1, status = '', n = 1;
+  let guestName = '', invited = 1, status = '', n = 1, answeredAt = null;
+  const WINDOW = 30 * 60 * 1000;
+  let lockTimer = null;
+  const hhmm = d => d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+  const syncChange = () => {
+    clearTimeout(lockTimer);
+    const left = answeredAt ? answeredAt.getTime() + WINDOW - Date.now() : 0;
+    $('changeBtn').hidden = left <= 0;
+    $('changeNote').textContent = left > 0 ? 'אפשר לשנות את התשובה עד ' + hhmm(new Date(answeredAt.getTime() + WINDOW)) : (answeredAt ? 'התשובה נשמרה. לשינוי אפשר לפנות אלינו ישירות.' : '');
+    if (left > 0) lockTimer = setTimeout(syncChange, Math.min(left + 500, 2147483000));
+  };
   const $ = id => document.getElementById(id);
   const show = id => ['ask','done','bad'].forEach(s => $(s).hidden = s !== id);
 
@@ -174,11 +186,13 @@ button:active{transform:scale(.97)}
     : 'תודה שעדכנת, נתגעגע!';
   const applyGuest = g => {
     guestName = g.name || ''; invited = Number(g.invited) || 1; status = g.status || '';
+    answeredAt = g.answeredAt ? new Date(g.answeredAt) : null;
     setN(Number(g.coming) || Math.max(1, invited));
     const firstName = guestName.split(' ')[0];
     if (firstName) $('hello').textContent = firstName + ', נשמח לראותך';
     if (status === 'אישר') { $('doneMsg').textContent = doneText(true, n); show('done'); }
     else if (status === 'לא אישר') { $('doneMsg').textContent = doneText(false); show('done'); }
+    syncChange();
   };
   const loadGuest = () => {
     if (!guestId) { show('bad'); return; }
@@ -225,10 +239,12 @@ button:active{transform:scale(.97)}
     lockAll(true);
     fetch(API, { method: 'POST', body: JSON.stringify({ api: 'rsvp', id: guestId, attending: yes, count: n }) })
       .then(r => r.json())
-      .then(d => { if (d.ok) ok(); else throw 0; })
+      .then(d => { if (d.ok) ok(); else if (String(d.error).includes('locked')) { lockAll(false); answeredAt = answeredAt || new Date(0); show('done'); syncChange(); } else throw 0; })
       .catch(() => { lockAll(false); $('hello').textContent = 'משהו השתבש, נסו שוב בעוד רגע'; });
     function ok() {
         lockAll(false); $('doneMsg').textContent = doneText(yes, n); show('done');
+        if (!answeredAt) answeredAt = new Date();
+        syncChange();
         $('thxIcon').textContent = yes ? '🥂' : '🤍';
         $('thxT').textContent = yes ? 'תודה רבה!' : 'תודה שעדכנתם';
         $('thxMsg').textContent = yes ? (n === 1 ? 'רשמנו אדם אחד. מחכים לחגוג איתך!' : 'רשמנו ' + n + ' אנשים. מחכים לחגוג איתכם!') : 'נתגעגע, ונשמח לחגוג יחד בהזדמנות אחרת.';
@@ -256,7 +272,7 @@ button:active{transform:scale(.97)}
   $('noConfirm').onclick = () => { close(); send(false); };
   $('minus').onclick = () => setN(n - 1);
   $('plus').onclick = () => setN(n + 1);
-  $('changeBtn').onclick = () => show('ask');
+  $('changeBtn').onclick = () => { if (answeredAt && Date.now() - answeredAt.getTime() > WINDOW) { syncChange(); return; } show('ask'); };
 }
 </script>
 </body>
